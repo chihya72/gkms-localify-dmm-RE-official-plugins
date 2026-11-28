@@ -1,9 +1,10 @@
 using System.Reflection;
+using System.Text.Json;
 using Gkms.Sdk;
 
 namespace Gkms.Plugins.Textures;
 
-public sealed class Plugin : ILocalifyPlugin, IResourceReloadable, IPluginDiagnostics
+public sealed class Plugin : ILocalifyPlugin, IResourceReloadable, IPluginDiagnostics, ISettingsReloadable
 {
     private static readonly Dictionary<string, List<string>> files = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, byte[]> loaded = new(StringComparer.OrdinalIgnoreCase);
@@ -32,6 +33,10 @@ public sealed class Plugin : ILocalifyPlugin, IResourceReloadable, IPluginDiagno
         session.Log($"已替换 {originals.Count} 张现有贴图；{invalid.Count} 张失败。");
         Gkms.Resources.AutoResourceUpdate.Start(session, new ResourceUpdater(), "useAPITextureAssets", ReloadResources);
     }
+
+    // The manager reads the saved source for each resource operation. Updating it
+    // must not restore/reapply textures or start another startup update check.
+    public void ReloadSettings(JsonElement settings) { _ = settings.Option("updateSource", ""); }
 
     private static void Index()
     {

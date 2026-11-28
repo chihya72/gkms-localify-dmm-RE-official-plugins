@@ -6,6 +6,7 @@ public sealed class KeyedText(TextDictionary resources) : ILocalifyPlugin
 {
     private static IReadOnlyDictionary<string, string>? entries;
     private static bool textTest;
+    internal static void SetDiagnostics(bool enabled) => textTest = enabled;
     public void Start(IPluginContext context)
     {
         textTest = context.Option("textTest", false);

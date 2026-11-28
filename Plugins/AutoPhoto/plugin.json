@@ -8,7 +8,8 @@
   "assembly": "Gkms.AutoPhoto.dll",
   "entryPoint": "Gkms.Plugins.AutoPhoto.Plugin",
   "author": "Gakumas Localify contributors",
-  "version": "1.0.1",
+  "version": "1.0.2",
+  "canReloadSettings": true,
   "description": "设置 Live 自动摄影的三个张数档位，分别对应游戏中的三档摄影张数选择。",
   "settings": [
     {

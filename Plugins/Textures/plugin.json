@@ -9,11 +9,13 @@
   "entryPoint": "Gkms.Plugins.Textures.Plugin",
   "resourceUpdater": "Gkms.Plugins.Textures.ResourceUpdater",
   "author": "Gakumas Localify contributors",
-  "version": "1.0.2",
+  "version": "1.0.4",
+  "canReloadSettings": true,
   "description": "读取本地汉化贴图，替换对应界面图片，支持资源更新与重载。",
   "settings": [
     {
       "key": "autoCheckUpdates",
+      "requiresRestart": true,
       "section": "resources",
       "label": "启动时检查更新",
       "type": "boolean",

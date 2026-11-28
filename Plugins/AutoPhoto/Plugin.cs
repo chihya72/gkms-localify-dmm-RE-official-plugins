@@ -1,19 +1,40 @@
 using Gkms.Sdk;
+using System.Text.Json;
 
 namespace Gkms.Plugins.AutoPhoto;
 
-public sealed class Plugin : ILocalifyPlugin
+public sealed class Plugin : ILocalifyPlugin, ISettingsReloadable
 {
     private static int[] counts = Array.Empty<int>();
     private static readonly Dictionary<object, int[]> originals = new();
     public void Start(IPluginContext context)
     {
-        counts = context.Option("counts", new[] { 10, 20, 30 });
-        if (counts.Length != 3 || counts.Any(x => x <= 0)) throw new InvalidDataException("counts 需要三个正整数。");
+        ReloadSettings(context.Settings);
         var limit = context.Require("Assembly-CSharp", "Campus.Live.LiveUtility", "GetAutoPhotoLimitCount");
         context.Patch(limit, postfix: GameMethods.Handler<Plugin>(nameof(Limit)));
         var options = context.Require("Assembly-CSharp", "Campus.Live.LiveUtility", "AutoPhotoCountTypeValues");
         context.Patch(options, postfix: GameMethods.Handler<Plugin>(nameof(Options)));
+    }
+    public void ReloadSettings(JsonElement settings)
+    {
+        var next = settings.Option("counts", new[] { 10, 20, 30 });
+        if (next.Length != 3 || next.Any(x => x <= 0)) throw new InvalidDataException("counts 需要三个正整数。");
+        var changed = new List<(object Target, int[] Values)>();
+        try
+        {
+            foreach (var target in originals.Keys)
+            {
+                var current = Interop.Items(target).Take(3).Select(Convert.ToInt32).ToArray();
+                if (!current.SequenceEqual(counts)) continue;
+                changed.Add((target, current)); Write(target, next);
+            }
+        }
+        catch
+        {
+            foreach (var (target, values) in changed.AsEnumerable().Reverse()) Write(target, values);
+            throw;
+        }
+        counts = next;
     }
     public static void Options(object __result)
     {

@@ -9,6 +9,7 @@ public sealed class GenericText(TextDictionary resources) : ILocalifyPlugin, IPl
     public IReadOnlyList<string> Warnings => warnings.ToArray();
     private static TextDictionary? dictionary;
     private static bool textTest;
+    internal static void SetDiagnostics(bool enabled) => textTest = enabled;
     private static Type? tmpType;
     public void Start(IPluginContext context)
     {

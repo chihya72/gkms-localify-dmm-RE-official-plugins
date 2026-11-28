@@ -1,8 +1,9 @@
 using Gkms.Sdk;
+using System.Text.Json;
 
 namespace Gkms.Plugins.Localization;
 
-public sealed class Plugin : ILocalifyPlugin, IPluginDiagnostics
+public sealed class Plugin : ILocalifyPlugin, IPluginDiagnostics, ISettingsReloadable
 {
     private readonly PluginComponents started = new();
     private readonly HashSet<string> missing = new();
@@ -31,6 +32,13 @@ public sealed class Plugin : ILocalifyPlugin, IPluginDiagnostics
             if (!installed) { missing.Add(warning); context.Log(warning); return; }
             started.Start(context, feature, name);
         }
+    }
+
+    public void ReloadSettings(JsonElement settings)
+    {
+        var diagnostic = settings.Option("textTest", false);
+        KeyedText.SetDiagnostics(diagnostic);
+        GenericText.SetDiagnostics(diagnostic);
     }
 
     public void Dispose() { started.Dispose(); missing.Clear(); }

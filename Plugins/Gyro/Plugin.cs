@@ -1,10 +1,11 @@
 using System.Reflection;
+using System.Text.Json;
 using System.Runtime.InteropServices;
 using Gkms.Sdk;
 
 namespace Gkms.Plugins.Gyro;
 
-public sealed class Plugin : ILocalifyPlugin
+public sealed class Plugin : ILocalifyPlugin, ISettingsReloadable
 {
     private static MethodInfo key = null!, euler = null!, inverse = null!, multiply = null!;
     private static PropertyInfo? cursor;
@@ -26,10 +27,7 @@ public sealed class Plugin : ILocalifyPlugin
     public void Start(IPluginContext ctx)
     {
         session = ctx; reported = false;
-        sensitivity = ctx.Option("sensitivity", 1f);
-        if (!float.IsFinite(sensitivity) || sensitivity <= 0) throw new InvalidDataException("sensitivity 须为正数。");
-        signX = ctx.Option("invertX", false) ? -1 : 1;
-        signY = ctx.Option("invertY", false) ? -1 : 1;
+        ReloadSettings(ctx.Settings);
         const string input = "UnityEngine.InputLegacyModule";
         key = ctx.Require(input, "UnityEngine.Input", "GetKey", "System.String");
         win32 = key.DeclaringType is INativeType && OperatingSystem.IsWindows();
@@ -62,6 +60,15 @@ public sealed class Plugin : ILocalifyPlugin
         var panorama = ctx.Find("Assembly-CSharp", "Campus.Live.LiveScenePanoramaContentPresenter", "Initialize", "UnityEngine.RectTransform", "System.Boolean");
         if (panorama != null) ctx.Patch(panorama, GameMethods.Handler<Plugin>(nameof(Panorama)));
         foreach (var existing in LiveGameState.FindObjects(ctx, controllerType)) InitializeController(existing);
+    }
+    public void ReloadSettings(JsonElement settings)
+    {
+        var nextSensitivity = settings.Option("sensitivity", 1f);
+        var nextX = settings.Option("invertX", false) ? -1 : 1;
+        var nextY = settings.Option("invertY", false) ? -1 : 1;
+        if (!float.IsFinite(nextSensitivity) || nextSensitivity <= 0) throw new InvalidDataException("sensitivity 须为正数。");
+        sensitivity = nextSensitivity; signX = nextX; signY = nextY;
+        dragging = false;
     }
     private static void InstallInput(IPluginContext ctx)
     {

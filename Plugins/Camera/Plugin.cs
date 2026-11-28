@@ -1,10 +1,11 @@
 using System.Numerics;
 using System.Reflection;
+using System.Text.Json;
 using Gkms.Sdk;
 
 namespace Gkms.Plugins.Camera;
 
-public sealed class Plugin : ILocalifyPlugin
+public sealed class Plugin : ILocalifyPlugin, ISettingsReloadable
 {
     private static IPluginContext context = null!;
     private static MethodInfo held = null!, pressed = null!, alive = null!, bone = null!;
@@ -28,18 +29,7 @@ public sealed class Plugin : ILocalifyPlugin
     public void Start(IPluginContext ctx)
     {
         context = ctx; Reset(); lastFrame = -1;
-        speed = ctx.Option("speed", 1f); sensitivity = ctx.Option("sensitivity", 1f);
-        if (!float.IsFinite(speed) || !float.IsFinite(sensitivity) || speed <= 0 || sensitivity <= 0) throw new InvalidDataException("移动速度和灵敏度须为正数。");
-        mode = ctx.Option("mode", "free");
-        if (mode is not ("free" or "follow" or "first-person")) throw new InvalidDataException("镜头模式无效。");
-        actorIndex = ctx.Option("actorIndex", 0);
-        lockRoll = ctx.Option("lockRoll", false); smooth = ctx.Option("smoothFollow", true);
-        follow = Offset("followOffset", new[] { 0f, 0f, 1.5f }); first = Offset("firstPersonOffset", new[] { 0f, .064f, 0f });
-        var lookValues = ctx.Option("lookOffset", new[] { 0f, 0f });
-        if (lookValues.Length != 2 || lookValues.Any(v => !float.IsFinite(v))) throw new InvalidDataException("注视偏移需要两个有限数值。");
-        look = new(lookValues[0], lookValues[1]);
-        if (ctx.Settings.ValueKind == System.Text.Json.JsonValueKind.Object && ctx.Settings.TryGetProperty("offset", out _))
-        { if (mode == "follow") follow = Offset("offset", new[] { 0f, 0f, 1.5f }); else if (mode == "first-person") first = Offset("offset", new[] { 0f, .064f, 0f }); }
+        ReloadSettings(ctx.Settings);
         held = ctx.Require("UnityEngine.InputLegacyModule", "UnityEngine.Input", "GetKey", "System.String");
         pressed = ctx.Require("UnityEngine.InputLegacyModule", "UnityEngine.Input", "GetKeyDown", "System.String");
         var time = ctx.RequireType("UnityEngine.CoreModule", "UnityEngine.Time");
@@ -80,9 +70,36 @@ public sealed class Plugin : ILocalifyPlugin
             ctx.Patch(method, GameMethods.Handler<Plugin>(callback).MakeGenericMethod(args.Select(Interop.CallbackType).ToArray()));
         }
     }
-    private static Vector3 Offset(string name, float[] fallback)
+    public void ReloadSettings(JsonElement settings)
     {
-        var v = context.Option(name, fallback);
+        var nextSpeed = settings.Option("speed", 1f); var nextSensitivity = settings.Option("sensitivity", 1f);
+        if (!float.IsFinite(nextSpeed) || !float.IsFinite(nextSensitivity) || nextSpeed <= 0 || nextSensitivity <= 0)
+            throw new InvalidDataException("移动速度和灵敏度须为正数。");
+        var nextMode = settings.Option("mode", "free");
+        if (nextMode is not ("free" or "follow" or "first-person")) throw new InvalidDataException("镜头模式无效。");
+        var nextActor = settings.Option("actorIndex", 0);
+        var nextRoll = settings.Option("lockRoll", false); var nextSmooth = settings.Option("smoothFollow", true);
+        var hide = settings.Option("hideHead", true);
+        var nextFollow = Offset(settings, "followOffset", new[] { 0f, 0f, 1.5f });
+        var nextFirst = Offset(settings, "firstPersonOffset", new[] { 0f, .064f, 0f });
+        var nextLook = settings.Option("lookOffset", new[] { 0f, 0f });
+        if (nextLook.Length != 2 || nextLook.Any(v => !float.IsFinite(v))) throw new InvalidDataException("注视偏移需要两个有限数值。");
+        if (settings.ValueKind == JsonValueKind.Object && settings.TryGetProperty("offset", out _))
+        {
+            if (nextMode == "follow") nextFollow = Offset(settings, "offset", new[] { 0f, 0f, 1.5f });
+            else if (nextMode == "first-person") nextFirst = Offset(settings, "offset", new[] { 0f, .064f, 0f });
+        }
+        if (!hide || mode != nextMode || actorIndex != nextActor) head?.Restore();
+        if (!hide) head = null;
+        else if (active) head ??= new HeadVisibility(alive);
+        if (mode != nextMode || actorIndex != nextActor)
+        { targetBone = null; targetFrame = -1; followHeight.Clear(); firstHeight.Clear(); }
+        (speed, sensitivity, mode, actorIndex, lockRoll, smooth) = (nextSpeed, nextSensitivity, nextMode, nextActor, nextRoll, nextSmooth);
+        follow = nextFollow; first = nextFirst; look = new(nextLook[0], nextLook[1]);
+    }
+    private static Vector3 Offset(JsonElement settings, string name, float[] fallback)
+    {
+        var v = settings.Option(name, fallback);
         if (v.Length != 3 || v.Any(x => !float.IsFinite(x))) throw new InvalidDataException(name + " 需要三个有限数值。");
         return new(v[0], v[1], v[2]);
     }
